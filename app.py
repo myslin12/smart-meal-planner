@@ -19,11 +19,11 @@ class Handler(BaseHTTPRequestHandler):
    return r[0] if r else None
   except (KeyError,ValueError):return None
  def do_GET(self):
-  if self.path in ('/','/planner.js'):
-   b=(ROOT/('planner.js' if self.path=='/planner.js' else 'index.html')).read_bytes();self.send_response(200);self.send_header('Content-Type','application/javascript; charset=utf-8' if self.path=='/planner.js' else 'text/html; charset=utf-8');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b);return
+  if self.path.split('?',1)[0] in ('/','/planner.js'):
+   b=(ROOT/('planner.js' if self.path.split('?',1)[0]=='/planner.js' else 'index.html')).read_bytes();self.send_response(200);self.send_header('Content-Type','application/javascript; charset=utf-8' if self.path.split('?',1)[0]=='/planner.js' else 'text/html; charset=utf-8');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b);return
   u=self.uid()
-  if self.path=='/auth':return self.sendj({'authenticated':bool(u)})
-  if self.path=='/state' and u:
+  if self.path.split('?',1)[0]=='/auth':return self.sendj({'authenticated':bool(u)})
+  if self.path.split('?',1)[0]=='/state' and u:
    with db() as c:r=c.execute('SELECT data FROM states WHERE uid=?',(u,)).fetchone()
    return self.sendj(json.loads(r[0]) if r else None)
   self.sendj({'error':'Unauthorized'},401)
@@ -31,11 +31,11 @@ class Handler(BaseHTTPRequestHandler):
   try:
    n=int(self.headers.get('Content-Length','0'));assert 0<n<=12000000;d=json.loads(self.rfile.read(n));assert isinstance(d,dict)
   except Exception:return self.sendj({'error':'Invalid request'},400)
-  if self.path in ('/register','/login'):
+  if self.path.split('?',1)[0] in ('/register','/login'):
    e=str(d.get('email','')).strip().lower();p=str(d.get('password',''))
    if '@' not in e or not 8<=len(p)<=256:return self.sendj({'error':'Email or password invalid (8+ characters)'},400)
    with db() as c:
-    if self.path=='/register':
+    if self.path.split('?',1)[0]=='/register':
      s=secrets.token_hex(16)
      try:u=c.execute('INSERT INTO users(email,salt,pw) VALUES(?,?,?)',(e,s,digest(p,s))).lastrowid
      except sqlite3.IntegrityError:return self.sendj({'error':'Account already exists'},409)
@@ -47,17 +47,17 @@ class Handler(BaseHTTPRequestHandler):
    return self.sendj({'ok':True},cookie='session='+t+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800; Secure')
   u=self.uid()
   if not u:return self.sendj({'error':'Unauthorized'},401)
-  if self.path=='/logout':
+  if self.path.split('?',1)[0]=='/logout':
    with db() as c:c.execute('DELETE FROM sessions WHERE token=?',(SimpleCookie(self.headers['Cookie'])['session'].value,))
    return self.sendj({'ok':True},cookie='session=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict; Secure')
-  if self.path=='/feedback':
+  if self.path.split('?',1)[0]=='/feedback':
    rating=d.get('rating');comment=d.get('comment')
    if type(rating) is not int or not 1<=rating<=5 or not isinstance(comment,str) or not 1<=len(comment.strip())<=2000:return self.sendj({'error':'Invalid feedback'},400)
    with db() as c:c.execute('INSERT INTO feedback(uid,rating,comment,created) VALUES(?,?,?,?)',(u,rating,comment.strip(),int(time.time())))
    return self.sendj({'ok':True})
-  if self.path=='/state':
+  if self.path.split('?',1)[0]=='/state':
    with db() as c:c.execute('INSERT OR REPLACE INTO states VALUES(?,?)',(u,json.dumps(d,ensure_ascii=False)))
    return self.sendj({'ok':True})
-  if self.path=='/ai':return self.sendj({'error':'AI API key required'},503)
+  if self.path.split('?',1)[0]=='/ai':return self.sendj({'error':'AI API key required'},503)
   return self.sendj({'error':'Not found'},404)
 if __name__=='__main__':ThreadingHTTPServer(('0.0.0.0',int(os.getenv('PORT','8000'))),Handler).serve_forever()
